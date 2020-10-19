@@ -3,7 +3,7 @@
 
 Name:           %{?scl_prefix}python-virtualenv
 Version:        13.1.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Tool to create isolated Python environments
 
 Group:          Development/Languages
@@ -18,9 +18,14 @@ Patch0:         polish-error-msg-when-file-is-passed.patch
 
 BuildRoot:      %{_tmppath}/%{pkg_name}-%{version}-%{release}-root-%(%{__id_u} -n)
 
+# Fix CVE-2019-20916: directory traversal in _download_http_url() function within the bundled pip wheel
+# Backported from upstream: https://github.com/pypa/pip/pull/6418
+Patch5:         CVE-2019-20916.patch
+
 BuildArch:      noarch
 BuildRequires:  %{?scl_prefix}python-devel
 BuildRequires:  %{?scl_prefix}python-sphinx
+BuildRequires:  zip
 Requires:       %{?scl_prefix}python-setuptools
 Requires:       %{?scl_prefix}python-devel
 
@@ -35,6 +40,17 @@ licensed under an MIT-style permissive license.
 %patch0 -p1
 %{__sed} -i -e "1s|#!/usr/bin/env python||" virtualenv.py 
 
+
+# Patching of bundled libraries
+pushd virtualenv_support/
+# Extract wheel content
+unzip pip-7.1.*-any.whl
+%patch5 -p1
+# Replace the pip folder in the zip archive (.whl)
+zip -r pip-7.1.*-any.whl pip
+# Remove unzipped folders
+rm -rf pip/ pip-7.1.*.dist-info/
+popd  # out of virtualenv_support
 
 %build
 # Build code
@@ -65,6 +81,10 @@ rm -rf $RPM_BUILD_ROOT
 %attr(755,root,root) %{_bindir}/virtualenv*
 
 %changelog
+* Mon Sep 21 2020 Charalampos Stratakis <cstratak@redhat.com> - 13.1.0-4
+- Security fix for CVE-2019-20916 for the bundled pip wheel
+Resolves: rhbz#1882659
+
 * Fri May 25 2018 Charalampos Stratakis <cstratak@redhat.com> - 13.1.0-3
 - Rebuild for multi-arch bootstrap
 
